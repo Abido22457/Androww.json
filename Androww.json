@@ -1,0 +1,84 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-capture"
+      },
+      "id": "Webhook1",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [100, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const message = $json.message || $json.text || \"\";\n\nfunction detectLanguage(text) {\n  if (/\\p{Script=Arabic}/u.test(text)) return \"arabic\";\n  if (/[а-яА-ЯЁё]/.test(text)) return \"russian\";\n  if (/\\p{Script=Han}/u.test(text)) return \"chinese\";\n  if (/\\p{Script=Devanagari}/u.test(text)) return \"hindi\";\n  if (/[a-zA-Z]/.test(text)) return \"english\";\n  return \"english\";\n}\n\nconst lang = detectLanguage(message);\n\nconst promptByLang = {\n  english: \"Reply to this user shortly and persuasively. He's interested in video editing (Reels, TikToks). Be human and helpful:\",\n  arabic: \"رد على هذا المستخدم باختصار وبشكل مقنع، هو مهتم بخدمة منتاج فيديوهات ريلز وتيك توك. اجعل الرد يبدو بشريًا ومساعدًا:\",\n  french: \"Répondez brièvement et de manière convaincante à ce client intéressé par le montage vidéo (Reels, TikToks). Soyez humain et utile:\",\n  spanish: \"Responde brevemente y de forma persuasiva a este cliente interesado en la edición de vídeos (Reels, TikToks). Sé humano y útil:\",\n  russian: \"Ответьте кратко и убедительно пользователю, интересующемуся видеомонтажом (Reels, TikTok). Будьте человечны и полезны:\"\n};\n\nreturn [\n  {\n    json: {\n      prompt: promptByLang[lang] || promptByLang.english,\n      message: message\n    }\n  }\n];"
+      },
+      "id": "LanguageDetection",
+      "name": "Detect Language",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [300, 300]
+    },
+    {
+      "parameters": {
+        "authentication": "headerAuth",
+        "requestMethod": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer YOUR_OPENROUTER_KEY"
+          }
+        ],
+        "options": {},
+        "bodyParametersJson": " {\n  \"model\": \"openai/gpt-3.5-turbo\",\n  \"messages\": [\n    {\"role\": \"system\", \"content\": $json[\"prompt\"]},\n    {\"role\": \"user\", \"content\": $json[\"message\"]}\n  ]\n}"
+      },
+      "id": "GPT-Reply",
+      "name": "GPT Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [500, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "your-credential-id"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "const reply = $json.choices[0].message.content;\nreturn [{ json: { reply } }];"
+      },
+      "id": "ExtractReply",
+      "name": "Extract Reply",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const platform = $json.platform || \"instagram\";\nconst reply = $json.reply;\n\n// Here you can route replies to specific platforms.\nif (platform === \"instagram\") {\n  // Send via Instagram API or Integromat webhook\n} else if (platform === \"tiktok\") {\n  // TikTok webhook logic\n} else if (platform === \"fiverr\") {\n  // Fiverr webhook logic\n}\n\nreturn [{ json: { status: \"Sent to \" + platform, message: reply } }];"
+      },
+      "id": "SendReply",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [900, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{"node": "Detect Language","type": "main","index": 0}]]
+    },
+    "Detect Language": {
+      "main": [[{"node": "GPT Reply","type": "main","index": 0}]]
+    },
+    "GPT Reply": {
+      "main": [[{"node": "Extract Reply","type": "main","index": 0}]]
+    },
+    "Extract Reply": {
+      "main": [[{"node": "Send Reply","type": "main","index": 0}]]
+    }
+  }
+}
